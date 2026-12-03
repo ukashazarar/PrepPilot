@@ -397,11 +397,23 @@ for (let attempt = 1; attempt <= maxRetries; attempt++) {
 }
 
 
-    const jsonContent = JSON.parse(response.text)
+    let jsonContent;
 
-    const pdfBuffer = await generatePdfFromHtml(jsonContent.html)
+try {
+    jsonContent = JSON.parse(response.text || "{}");
+} catch (error) {
+    console.error("Invalid Gemini JSON response:", response.text);
+    throw new Error("AI returned an invalid resume response.");
+}
 
-    return pdfBuffer
+if (typeof jsonContent.html !== "string" || !jsonContent.html.trim()) {
+    console.error("Invalid HTML received from Gemini:", jsonContent);
+    throw new Error("AI could not generate valid resume HTML. Please try again.");
+}
+
+const pdfBuffer = await generatePdfFromHtml(jsonContent.html);
+
+return pdfBuffer;
 
 }
 
