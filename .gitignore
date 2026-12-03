@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment and secrets — never commit these
+.env
+.env.*
+!.env.example
+Backend/.env
+Frontend/.env
+keys.md
+notes.md
+architecture.md
+sample_result.json
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build output
+dist/
+build/
+Frontend/dist/
+.vite/
+*.local
+
+# Uploads / generated files
+uploads/
+*.pdf
+!docs/**
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Test / coverage
+coverage/
+.nyc_output/
+
+# Puppeteer / Chrome cache
+.cache/
+.puppeteer/
+
+# Optional local notes that may contain secrets
+temp.js
+test-interview-ai.js
