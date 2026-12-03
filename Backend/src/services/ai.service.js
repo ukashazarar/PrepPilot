@@ -368,14 +368,33 @@ HTML REQUIREMENTS:
 
 Return only the JSON object matching the provided response schema.`
 
-    const response = await ai.models.generateContent({
-        model: "gemini-3.1-flash-lite",
-        contents: prompt,
-        config: {
-            responseMimeType: "application/json",
-            responseSchema: zodToJsonSchema(resumePdfSchema),
+    
+let response;
+const maxRetries = 3;
+
+for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+        response = await ai.models.generateContent({
+            model: "gemini-3.1-flash-lite",
+            contents: prompt,
+            config: {
+                responseMimeType: "application/json",
+                responseSchema: zodToJsonSchema(resumePdfSchema),
+            }
+        });
+
+        break;
+
+    } catch (error) {
+        console.error(`Gemini attempt ${attempt} failed:`, error.message);
+
+        if (attempt === maxRetries) {
+            throw new Error("Resume generation is temporarily unavailable. Please try again later.");
         }
-    })
+
+        await new Promise(resolve => setTimeout(resolve, attempt * 2000));
+    }
+}
 
 
     const jsonContent = JSON.parse(response.text)
