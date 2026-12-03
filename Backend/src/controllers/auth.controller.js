@@ -44,7 +44,12 @@ async function registerUserController(req,res) {
     
     )
 
-    res.cookie("token",token)//set the token in the cookie
+    res.cookie("token", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    maxAge: 24 * 60 * 60 * 1000
+})//set the token in the cookie
 
     res.status(201).json({ //return the user data and token to the client
         message:"user registered successfully",
@@ -89,7 +94,12 @@ async function loginUserController(req,res){
         
     ) 
 
-    res.cookie("token",token) // returning to cookies
+    res.cookie("token", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    maxAge: 24 * 60 * 60 * 1000
+}) // returning to cookies
     res.status(200).json({
         message:"user Logged In Successfully",
         user:{  //sending user data also
@@ -115,7 +125,11 @@ async function logoutUserController(req,res) {//logout user by clearing the toke
         await tokenBlacklisModel.create({token})
     }
 
-    res.clearCookie("token")//clear the token from cookies
+    res.clearCookie("token", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none"
+})//clear the token from cookies
 
     res.status(200).json({
         message:"User logged out successfully"
