@@ -293,8 +293,13 @@ async function generatePdfFromHtml(htmlContent) {
 async function generateResumePdf({ resume, selfDescription, jobDescription }) {
 
     const resumePdfSchema = z.object({
-        html: z.string().describe("The HTML content of the resume which can be converted to PDF using any library like puppeteer")
-    })
+    html: z.string().optional().describe(
+        "The HTML content of the resume in a complete HTML document."
+    ),
+    resume_html: z.string().optional().describe(
+        "The HTML content of the resume in a complete HTML document."
+    )
+});
 
     const prompt=`Create a professional, ATS-friendly resume in HTML using the
 candidate's original resume, self-description and target job
@@ -389,15 +394,19 @@ for (let attempt = 1; attempt <= maxRetries; attempt++) {
         console.error(`Gemini attempt ${attempt} failed:`, error.message);
 
         if (attempt === maxRetries) {
-            throw new Error("Resume generation is temporarily unavailable. Please try again later.");
+            throw new Error(
+                "Resume generation is temporarily unavailable. Please try again later."
+            );
         }
 
-        await new Promise(resolve => setTimeout(resolve, attempt * 2000));
+        await new Promise(resolve =>
+            setTimeout(resolve, attempt * 2000)
+        );
     }
 }
 
-
-    let jsonContent;
+// Parse Gemini response
+let jsonContent;
 
 try {
     jsonContent = JSON.parse(response.text || "{}");
@@ -406,12 +415,19 @@ try {
     throw new Error("AI returned an invalid resume response.");
 }
 
-if (typeof jsonContent.html !== "string" || !jsonContent.html.trim()) {
+// Support both HTML field names
+const htmlContent = jsonContent.html || jsonContent.resume_html;
+
+// Validate HTML
+if (typeof htmlContent !== "string" || !htmlContent.trim()) {
     console.error("Invalid HTML received from Gemini:", jsonContent);
-    throw new Error("AI could not generate valid resume HTML. Please try again.");
+    throw new Error(
+        "AI could not generate valid resume HTML. Please try again."
+    );
 }
 
-const pdfBuffer = await generatePdfFromHtml(jsonContent.html);
+// Generate PDF
+const pdfBuffer = await generatePdfFromHtml(htmlContent);
 
 return pdfBuffer;
 
