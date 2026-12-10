@@ -1,13 +1,53 @@
 
-const { GoogleGenAI } = require("@google/genai");
 const { z } = require("zod");
 const { zodToJsonSchema } = require("zod-to-json-schema")
-const  puppeteer = require("puppeteer")
+const puppeteer = require("puppeteer")
 
 
-const ai = new GoogleGenAI({
-    apiKey: process.env.GOOGLE_GENAI_API_KEY
-});
+// ---------------- GROQ CONFIGURATION ----------------
+
+const GROQ_API_KEY = process.env.GROQ_API_KEY;
+const GROQ_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+
+
+// ---------------- GROQ API HELPER ----------------
+
+const callGroq = async (messages, responseFormat = null) => {
+    try {
+        const response = await fetch(
+            "https://api.groq.com/openai/v1/chat/completions",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${GROQ_API_KEY}`,
+                },
+                body: JSON.stringify({
+                    model: GROQ_MODEL,
+                    messages,
+                    ...(responseFormat && {
+                        response_format: responseFormat,
+                    }),
+                    temperature: 0.7,
+                }),
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error?.message || `Groq API error: ${response.status}`
+            );
+        }
+
+        return data.choices[0].message.content;
+
+    } catch (error) {
+        console.error("Groq API Error:", error.message);
+        throw error;
+    }
+};
 
 
 // ---------------- ZOD VALIDATION SCHEMA ----------------
@@ -205,11 +245,17 @@ REQUIREMENTS:
    - skill
    - severity (low, medium, high)
 
-7. Generate exactly 7 preparation days.
-   Each day must contain:
-   - day (1 to 7)
-   - focus
-   - tasks (at least 2 separate strings)
+7. Generate EXACTLY 7 preparation days.
+
+   You MUST return exactly 7 objects in preparationPlan.
+   Each object must contain:
+   - day: sequential integer from 1 to 7
+   - focus: a specific preparation topic
+   - tasks: at least 2 separate strings
+
+   Do not return 5 or 6 days.
+   Do not skip any day.
+   Day numbers must be 1, 2, 3, 4, 5, 6, 7.
 
 IMPORTANT:
 
@@ -226,33 +272,50 @@ IMPORTANT:
 
     try {
 
-        const response = await ai.models.generateContent({
-
-            model: "gemini-3.5-flash-lite",
-
-            contents: prompt,
-
-            config: {
-                responseMimeType: "application/json",
-                responseJsonSchema: geminiResponseSchema,
-                maxOutputTokens: 8192
+        const response = await callGroq(
+            [
+                {
+                    role: "user",
+                    content: prompt
+                }
+            ],
+            {
+                type: "json_object"
             }
-
-        });
+        );
 
 
         // Check whether Gemini returned a response
-        if (!response.text) {
-            throw new Error("Gemini returned an empty response.");
+        if (!response) {
+            throw new Error("Groq returned an empty response.");
         }
 
 
         // Convert JSON string into JavaScript object
-        const generatedReport = JSON.parse(response.text);
-        
-        //  Validate the generated report
+
+        const generatedReport = JSON.parse(response);
+
+        // Convert Groq snake_case keys to existing camelCase keys
+        const normalizedReport = {
+            title: generatedReport.jobTitle,
+            matchScore: generatedReport.matchScore ?? generatedReport.match_score,
+
+            technicalQuestions:
+                generatedReport.technicalQuestions || generatedReport.technical_questions,
+
+            behavioralQuestions:
+                generatedReport.behavioralQuestions || generatedReport.behavioral_questions,
+
+            skillGaps:
+                generatedReport.skillGaps || generatedReport.skill_gaps,
+
+            preparationPlan:
+                generatedReport.preparationPlan || generatedReport.preparation_plan
+        };
+
+        // Validate normalized report
         const validatedReport =
-            interviewReportSchema.parse(generatedReport);
+            interviewReportSchema.parse(normalizedReport);
 
 
         //  Return only validated data
@@ -274,14 +337,14 @@ IMPORTANT:
 async function generatePdfFromHtml(htmlContent) {
     const browser = await puppeteer.launch()
     const page = await browser.newPage();
-    await page.setContent(htmlContent, { waitUntil: "load",timeout:60000 })
+    await page.setContent(htmlContent, { waitUntil: "load", timeout: 60000 })
 
     const pdfBuffer = await page.pdf({
         format: "A4", margin: {
-            top: "20mm",
-            bottom: "20mm",
-            left: "15mm",
-            right: "15mm"
+            top: "15mm",
+            bottom: "10mm",
+            left: "10mm",
+            right: "10mm"
         }
     })
 
@@ -293,15 +356,15 @@ async function generatePdfFromHtml(htmlContent) {
 async function generateResumePdf({ resume, selfDescription, jobDescription }) {
 
     const resumePdfSchema = z.object({
-    html: z.string().optional().describe(
-        "The HTML content of the resume in a complete HTML document."
-    ),
-    resume_html: z.string().optional().describe(
-        "The HTML content of the resume in a complete HTML document."
-    )
-});
+        html: z.string().optional().describe(
+            "The HTML content of the resume in a complete HTML document."
+        ),
+        resume_html: z.string().optional().describe(
+            "The HTML content of the resume in a complete HTML document."
+        )
+    });
 
-    const prompt=`Create a professional, ATS-friendly resume in HTML using the
+    const prompt = `Create a professional, ATS-friendly resume in HTML using the
 candidate's original resume, self-description and target job
 description.
 
@@ -373,63 +436,74 @@ HTML REQUIREMENTS:
 
 Return only the JSON object matching the provided response schema.`
 
-    
-let response;
-const maxRetries = 3;
 
-for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-        response = await ai.models.generateContent({
-            model: "gemini-3.1-flash-lite",
-            contents: prompt,
-            config: {
-                responseMimeType: "application/json",
-                responseSchema: zodToJsonSchema(resumePdfSchema),
+
+    let response;
+    const maxRetries = 3;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+            response = await callGroq(
+                [
+                    {
+                        role: "user",
+                        content: prompt
+                    }
+                ],
+                {
+                    type: "json_object"
+                }
+            );
+
+            break;
+
+        } catch (error) {
+            console.error(`Groq attempt ${attempt} failed:`, error.message);
+
+            if (attempt === maxRetries) {
+                throw new Error(
+                    "Resume generation is temporarily unavailable. Please try again later."
+                );
             }
-        });
 
-        break;
-
-    } catch (error) {
-        console.error(`Gemini attempt ${attempt} failed:`, error.message);
-
-        if (attempt === maxRetries) {
-            throw new Error(
-                "Resume generation is temporarily unavailable. Please try again later."
+            await new Promise(resolve =>
+                setTimeout(resolve, attempt * 2000)
             );
         }
+    }
 
-        await new Promise(resolve =>
-            setTimeout(resolve, attempt * 2000)
+
+
+    // Parse Groq response
+    let jsonContent;
+
+    try {
+        jsonContent = JSON.parse(response || "{}");
+
+        // Validate response structure
+        jsonContent = resumePdfSchema.parse(jsonContent);
+
+    } catch (error) {
+        console.error("Invalid Groq JSON response:", error.message);
+        throw new Error("AI returned an invalid resume response.");
+    }
+
+
+    // Support both HTML field names
+    const htmlContent = jsonContent.html || jsonContent.resume_html;
+
+    // Validate HTML
+    if (typeof htmlContent !== "string" || !htmlContent.trim()) {
+        console.error("Invalid HTML received from Groq:", jsonContent);
+        throw new Error(
+            "AI could not generate valid resume HTML. Please try again."
         );
     }
-}
 
-// Parse Gemini response
-let jsonContent;
+    // Generate PDF
+    const pdfBuffer = await generatePdfFromHtml(htmlContent);
 
-try {
-    jsonContent = JSON.parse(response.text || "{}");
-} catch (error) {
-    console.error("Invalid Gemini JSON response:", response.text);
-    throw new Error("AI returned an invalid resume response.");
-}
-
-// Support both HTML field names
-const htmlContent = jsonContent.html || jsonContent.resume_html;
-
-// Validate HTML
-if (typeof htmlContent !== "string" || !htmlContent.trim()) {
-    console.error("Invalid HTML received from Gemini:", jsonContent);
-    throw new Error(
-        "AI could not generate valid resume HTML. Please try again."
-    );
-}
-
-// Generate PDF
-const pdfBuffer = await generatePdfFromHtml(htmlContent);
-
-return pdfBuffer;
+    return pdfBuffer;
 
 }
 
