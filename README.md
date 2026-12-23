@@ -282,7 +282,7 @@ npm run build --prefix Frontend
 
 ## AI-Assisted Development Experience — Code0
 
-During this assessment, I used **Code0**, an AI coding assistant integrated into VS Code, to understand, audit, improve, and test the existing MERN application.
+During this development, I used **Code0**, an AI coding assistant integrated into VS Code, to understand, audit, improve, and test the existing MERN application.
 
 Instead of relying on AI-generated changes blindly, I reviewed the relevant code, examined the changes, and independently verified important outcomes through regression tests, production builds, and local application testing.
 
