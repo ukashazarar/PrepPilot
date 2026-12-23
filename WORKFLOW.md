@@ -22,9 +22,7 @@ This document describes how the GEN AI Interview App works end to end: user flow
                                             └──────────────────────┘
                                                        ▲
 ┌─────────────────┐                                    │
-│ Google Gemini   │◀── structured JSON (zod) ──────────┘
-│ gemini-3.5-     │
-│ flash-lite      │
+│ Groq API        │◀── JSON response (Zod validation) ─┘
 └─────────────────┘
         ▲
         │ HTML → PDF (Puppeteer)
@@ -37,10 +35,10 @@ This document describes how the GEN AI Interview App works end to end: user flow
 
 1. **Register** at `/register` with username, email, and password.
 2. **Login** at `/login`. The API hashes the password with bcrypt, signs a JWT, and stores it in an HTTP-only cookie.
-3. **Home** (`/`) is protected. The user pastes a job description, a short self description, and uploads a resume PDF.
-4. The backend extracts resume text (`pdf-parse`), calls Gemini to produce a structured interview report, and saves it in MongoDB.
+3. **Home** (`/`) is protected. The user pastes a job description and either provides a short self description, uploads a PDF resume (up to 5 MB), or does both.
+4. The backend extracts resume text (`pdf-parse`) when a PDF is supplied, calls Groq to produce a structured interview report, validates the response with Zod, and saves it in MongoDB.
 5. The user opens `/interview/:interviewId` to view match score, technical and behavioral questions, skill gaps, and a day-by-day preparation plan.
-6. Optionally the user generates a **resume PDF** (Gemini HTML + Puppeteer).
+6. Optionally the user generates a **resume PDF** (Groq HTML + Puppeteer).
 7. **Logout** clears the cookie and adds the JWT to the blacklist collection so it cannot be reused.
 
 ## Auth API workflow
@@ -67,13 +65,13 @@ Private routes use `auth.middleware.js`: read cookie → reject if token is blac
 
 ```text
 Browser
-  │  FormData (jobDescription, selfDescription, resume PDF)
+  │  FormData (jobDescription, selfDescription, optional PDF resume)
   ▼
 POST /api/interview/  + JWT cookie
   │  multer (memory) → pdf-parse → text
   ▼
 ai.service.generateInterviewReport()
-  │  Gemini + zod JSON schema
+  │ Groq JSON response + Zod validation
   ▼
 interviewReportModel.create({ user, resume, selfDescription, jobDescription, ...ai })
   ▼
@@ -163,7 +161,8 @@ erDiagram
 ```env
 MONGO_URI=mongodb+srv://<user>:<password>@<cluster>/<db>
 JWT_SECRET=<long-random-string>
-GOOGLE_GENAI_API_KEY=<gemini-api-key>
+GROQ_API_KEY=<groq-api-key>
+GROQ_MODEL=openai/gpt-oss-120b
 ```
 
 3. Backend:
@@ -214,7 +213,7 @@ Typical hosting for this stack:
 
 Production checklist:
 
-- Set `MONGO_URI`, `JWT_SECRET`, `GOOGLE_GENAI_API_KEY` as **host secrets**, not files in git.
+- Set `MONGO_URI`, `JWT_SECRET`, `GROQ_API_KEY`, and optionally `GROQ_MODEL` as **host secrets/config**, not files in git.
 - Update backend CORS origin from `http://localhost:5173` to the real frontend URL (code change when you deploy).
 - Point frontend axios `baseURL` from `http://localhost:3000` to the real API URL.
 - Puppeteer needs Chromium on the backend host (or a compatible headless browser). Confirm the platform supports it for PDF generation.

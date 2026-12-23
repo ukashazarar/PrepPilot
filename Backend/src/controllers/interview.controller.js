@@ -7,21 +7,40 @@ const interviewReportModel =require("../models/interviewReport.model")
  */
 
 async function generateInterviewReportController(req,res) {
-// const resumeFile=req.file
-const resumeContent=await (new pdfParse.PDFParse(Uint8Array.from(req.file.buffer))).getText()
-const {selfDescription, jobDescription} =req.body
+const {selfDescription, jobDescription} = req.body
+const hasResume = Boolean(req.file)
+if (typeof jobDescription !== "string" || !jobDescription.trim()) {
+    return res.status(400).json({ message: "Please provide a job description." })
+}
+if (typeof selfDescription !== "string" || (!selfDescription.trim() && !hasResume)) {
+    return res.status(400).json({ message: "Please provide a self-description or upload a PDF resume." })
+}
+
+let resumeText = ""
+if (hasResume) {
+    if (req.file.buffer.subarray(0, 5).toString() !== "%PDF-") {
+        return res.status(400).json({ message: "The uploaded file is not a valid PDF." })
+    }
+
+    try {
+        const resumeContent = await (new pdfParse.PDFParse(Uint8Array.from(req.file.buffer))).getText()
+        resumeText = resumeContent.text
+    } catch {
+        return res.status(400).json({ message: "The uploaded PDF could not be read." })
+    }
+}
 
 const interviewReportByAi=await generateInterviewReport({
-    resume:resumeContent.text,
-    selfDescription,
-    jobDescription
+    resume:resumeText,
+    selfDescription: selfDescription.trim(),
+    jobDescription: jobDescription.trim()
 })
 
 const interviewReport=await interviewReportModel.create({
     user:req.user.id,
-    resume:resumeContent.text,
-    selfDescription,
-    jobDescription,
+    resume:resumeText,
+    selfDescription: selfDescription.trim(),
+    jobDescription: jobDescription.trim(),
     ...interviewReportByAi
 }) 
 
@@ -74,7 +93,10 @@ async function getallInterviewReportController(req,res) {
 async function generateResumePdfController(req, res) {
     const { interviewReportId } = req.params
 
-    const interviewReport = await interviewReportModel.findById(interviewReportId)
+    const interviewReport = await interviewReportModel.findOne({
+        _id: interviewReportId,
+        user: req.user.id
+    })
 
     if (!interviewReport) {
         return res.status(404).json({

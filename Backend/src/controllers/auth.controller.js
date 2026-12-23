@@ -59,7 +59,6 @@ async function registerUserController(req,res) {
             email:user.email
         }
     })
-console.log("Registration Data:", req.body);
     
 }
 
@@ -108,8 +107,6 @@ async function loginUserController(req,res){
             email:user.email
         }
     })
-
-    console.log("Login Data:", req.body);
     
 }
 

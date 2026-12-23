@@ -1,6 +1,5 @@
 
 const { z } = require("zod");
-const { zodToJsonSchema } = require("zod-to-json-schema")
 const puppeteer = require("puppeteer")
 
 
@@ -44,8 +43,8 @@ const callGroq = async (messages, responseFormat = null) => {
         return data.choices[0].message.content;
 
     } catch (error) {
-        console.error("Groq API Error:", error.message);
-        throw error;
+        console.error("Groq API request failed.")
+        throw new Error("The AI service is temporarily unavailable.")
     }
 };
 
@@ -285,19 +284,15 @@ IMPORTANT:
         );
 
 
-        // Check whether Gemini returned a response
         if (!response) {
             throw new Error("Groq returned an empty response.");
         }
-
-
-        // Convert JSON string into JavaScript object
 
         const generatedReport = JSON.parse(response);
 
         // Convert Groq snake_case keys to existing camelCase keys
         const normalizedReport = {
-            title: generatedReport.jobTitle,
+            title: generatedReport.title ?? generatedReport.jobTitle,
             matchScore: generatedReport.matchScore ?? generatedReport.match_score,
 
             technicalQuestions:
@@ -322,10 +317,8 @@ IMPORTANT:
         return validatedReport;
 
     } catch (error) {
-
-        console.error("Interview Report Generation Error:", error);
-
-        throw error;
+        console.error("Interview report generation failed.")
+        throw new Error("The interview report could not be generated. Please try again.")
 
     }
 
@@ -458,7 +451,7 @@ Return only the JSON object matching the provided response schema.`
             break;
 
         } catch (error) {
-            console.error(`Groq attempt ${attempt} failed:`, error.message);
+            console.error(`Groq resume generation attempt ${attempt} failed.`)
 
             if (attempt === maxRetries) {
                 throw new Error(
@@ -484,7 +477,7 @@ Return only the JSON object matching the provided response schema.`
         jsonContent = resumePdfSchema.parse(jsonContent);
 
     } catch (error) {
-        console.error("Invalid Groq JSON response:", error.message);
+        console.error("Groq returned an invalid resume response.")
         throw new Error("AI returned an invalid resume response.");
     }
 
@@ -494,7 +487,7 @@ Return only the JSON object matching the provided response schema.`
 
     // Validate HTML
     if (typeof htmlContent !== "string" || !htmlContent.trim()) {
-        console.error("Invalid HTML received from Groq:", jsonContent);
+        console.error("Groq resume response did not contain HTML.")
         throw new Error(
             "AI could not generate valid resume HTML. Please try again."
         );
